@@ -18,7 +18,7 @@ load_dotenv()
 # --- Configuration ---
 PILOT_MODE = os.getenv("PILOT_MODE", "False").lower() == "true"
 # SCRAPER_MODE: "DAILY" (start from page 1) or "BACKFILL" (resume from checkpoint)
-mode_env = os.getenv("SCRAPER_MODE", "BACKFILL").upper()
+mode_env = os.getenv("SCRAPER_MODE", "DAILY").upper()
 SCRAPER_MODE = "DAILY" if mode_env in ["DAILY", "FRESH"] else "BACKFILL"
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
