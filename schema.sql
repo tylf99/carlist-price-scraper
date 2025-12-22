@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS car_listings (
     seat_capacity INTEGER,
     listing_date DATE NOT NULL,
     condition TEXT,
-    specifications JSONB,
-    equipment JSONB,
+    assembly_type TEXT,
     images JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()

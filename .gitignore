@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.log
+scraper_state.json
+debug_*.html
+tail_log.txt
+.DS_Store
