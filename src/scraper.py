@@ -349,7 +349,7 @@ def main():
     max_workers = 3
     stop_event = threading.Event()
     consecutive_skips = 0
-    MAX_SKIPS = 50
+    MAX_SKIPS = 200
     success_count = 0
     fail_count = 0
     
