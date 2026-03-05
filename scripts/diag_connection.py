@@ -1,8 +1,13 @@
+import os
 import time
 from curl_cffi import requests as crequests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 url = 'https://www.carlist.my/used-cars-for-sale/malaysia?page_number=1'
-proxy = 'socks5h://REDACTED_PRIVATE_VALUE:1080'
+# Default to public IP bridge if not in .env
+proxy = os.getenv("MOBILE_PROXY", "REDACTED_PRIVATE_VALUE")
 proxies = {'http': proxy, 'https': proxy}
 
 print(f"Testing connection to {url}")
