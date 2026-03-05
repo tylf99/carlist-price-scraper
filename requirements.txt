@@ -1,4 +1,6 @@
-curl_cffi==0.5.10
+curl_cffi>=0.14.0
 beautifulsoup4==4.12.3
 supabase==2.3.0
 python-dotenv==1.0.0
+resend==2.19.0
+requests

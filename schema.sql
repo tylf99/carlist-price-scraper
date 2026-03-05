@@ -31,3 +31,11 @@ CREATE TABLE IF NOT EXISTS car_prices (
 -- Index for faster lookups
 CREATE INDEX IF NOT EXISTS idx_car_listings_make_model ON car_listings(make, model);
 CREATE INDEX IF NOT EXISTS idx_car_prices_listing_id ON car_prices(listing_id);
+
+-- Enable Row Level Security
+ALTER TABLE car_listings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE car_prices ENABLE ROW LEVEL SECURITY;
+
+-- Create policies for public read access
+CREATE POLICY "Allow public read access" ON car_listings FOR SELECT USING (true);
+CREATE POLICY "Allow public read access" ON car_prices FOR SELECT USING (true);

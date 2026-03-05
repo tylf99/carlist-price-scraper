@@ -1,0 +1,13 @@
+[Unit]
+Description=Setup VPN Network Namespace for Carlist Scraper
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /root/carlist-scraper/scripts/setup_vpn_ns.sh
+ExecStop=/sbin/ip netns del vpn_scraper
+ExecStopPost=/usr/bin/killall openvpn
+
+[Install]
+WantedBy=multi-user.target

@@ -54,23 +54,54 @@ if SUPABASE_URL and SUPABASE_KEY:
 else:
     logger.warning("Supabase credentials not found. DB operations will be skipped.")
 
+# --- Proxy & Resilience Configuration ---
+MOBILE_PROXY = os.getenv("MOBILE_PROXY", "socks5h://REDACTED_PRIVATE_VALUE:1080")
+# Verified working fingerprints as of 2026-02-13
+IMPERSONATE_POOL = ["chrome120", "chrome124", "safari15_5"]
+
 # --- Helpers ---
 
-def fetch_listing(url: str):
-    """Fetches HTML content using curl_cffi to bypass Cloudflare."""
-    try:
-        response = requests.get(url, impersonate="chrome110", timeout=30)
-        if response.status_code == 200:
-            return response.text
-        elif response.status_code in [403, 429]:
-            logger.warning(f"Blocked or Rate Limited ({response.status_code}). URL: {url}")
-            return None
-        else:
-            logger.error(f"Failed to fetch {url}: Status {response.status_code}")
-            return None
-    except Exception as e:
-        logger.error(f"Error fetching {url}: {e}")
-        return None
+def fetch_listing(url: str, retries=3):
+    """Fetches HTML content using curl_cffi with dynamic browser rotation."""
+    proxies = {"http": MOBILE_PROXY, "https": MOBILE_PROXY} if MOBILE_PROXY else None
+    
+    # Randomize starting fingerprint
+    browser_versions = list(IMPERSONATE_POOL)
+    random.shuffle(browser_versions)
+    
+    for version in browser_versions:
+        for attempt in range(retries):
+            try:
+                # Random delay to mimic human behavior
+                time.sleep(random.uniform(2.0, 5.0))
+                
+                logger.debug(f"Attempt {attempt+1} for {url} using {version}...")
+                
+                response = requests.get(
+                    url, 
+                    impersonate=version, 
+                    proxies=proxies, 
+                    timeout=60,
+                    allow_redirects=True
+                )
+                
+                if response.status_code == 200:
+                    return response.text
+                elif response.status_code in [403, 429]:
+                    logger.warning(f"Blocked (Status {response.status_code}) using {version}. URL: {url}")
+                    # Break inner loop to try next version
+                    break 
+                else:
+                    logger.warning(f"Attempt {attempt + 1} failed for {url} with {version}: Status {response.status_code}")
+                    if attempt == retries - 1:
+                        break # Try next version
+            except Exception as e:
+                logger.error(f"Error fetching {url} with {version}: {e}")
+                if attempt == retries - 1:
+                    break
+                    
+    logger.error(f"All impersonation versions failed for {url}")
+    return None
 
 def parse_date(html_text: str):
     """Extracts date from 'Updated on Month DD, YYYY' in text."""
@@ -253,60 +284,83 @@ def get_listing_urls():
         list_page_url = f"{BASE_URL}/used-cars-for-sale/malaysia?page_number={page}"
         logger.info(f"Scanning Page {page}: {list_page_url}")
         
-        html = fetch_listing(list_page_url)
-        if not html:
-            break
-            
-        soup = BeautifulSoup(html, 'html.parser')
-        json_scripts = soup.find_all('script', type='application/ld+json')
         found_on_page = 0
+        max_page_retries = 3
         
-        for script in json_scripts:
-            try:
-                if not script.string: continue
-                content = json.loads(script.string)
-                items_list = []
-                if isinstance(content, list):
-                    for obj in content:
-                        if "itemListElement" in obj: items_list.extend(obj["itemListElement"])
-                elif isinstance(content, dict) and "itemListElement" in content:
-                    items_list.extend(content["itemListElement"])
+        for attempt in range(max_page_retries):
+            html = fetch_listing(list_page_url)
+            if not html:
+                logger.warning(f"Fetch failed for {list_page_url}")
+                break
                 
-                for elem in items_list:
-                    item_data = elem.get("item", {})
-                    url_item = item_data.get("mainEntityOfPage") or item_data.get("url")
-                    if not url_item: continue
+            logger.info(f"Page {page} fetched. HTML Length: {len(html)}")
+            soup = BeautifulSoup(html, 'html.parser')
+            json_scripts = soup.find_all('script', type='application/ld+json')
+            items_on_attempt = []
+            for script in json_scripts:
+                try:
+                    if not script.string: continue
+                    content = json.loads(script.string)
+                    items_list = []
+                    if isinstance(content, list):
+                        for obj in content:
+                            if isinstance(obj, dict) and "itemListElement" in obj:
+                                items_list.extend(obj["itemListElement"])
+                    elif isinstance(content, dict):
+                        if "itemListElement" in content:
+                            items_list.extend(content["itemListElement"])
                     
-                    if not url_item.startswith("http"):
-                        url_item = BASE_URL + url_item if url_item.startswith("/") else BASE_URL + "/" + url_item
-                    
-                    price = item_data.get("offers", {}).get("price")
-                    cond_url = item_data.get("itemCondition")
-                    condition = "Used" if "UsedCondition" in str(cond_url) else "New"
-                    mileage = item_data.get("mileageFromOdometer", {}).get("value")
-                    
-                    listing_id = None
-                    if "listing_" in url_item: listing_id = url_item.split("listing_")[-1]
-                    elif url_item.split("/")[-1].isdigit(): listing_id = url_item.split("/")[-1]
-                    
-                    if listing_id:
-                        yield {
-                            "url": url_item,
-                            "id": int(listing_id),
-                            "price": price,
-                            "condition": condition,
-                            "mileage": mileage
-                        }
-                        total_yielded += 1
-                        found_on_page += 1
-                        if total_yielded >= max_items: return
-            except: continue
+                    for elem in items_list:
+                        item_data = elem.get("item", {})
+                        url_item = item_data.get("mainEntityOfPage") or item_data.get("url")
+                        if not url_item: continue
+                        
+                        if not url_item.startswith("http"):
+                            url_item = BASE_URL + url_item if url_item.startswith("/") else BASE_URL + "/" + url_item
+                        
+                        price = item_data.get("offers", {}).get("price")
+                        cond_url = item_data.get("itemCondition")
+                        condition = "Used" if "UsedCondition" in str(cond_url) else "New"
+                        mileage = item_data.get("mileageFromOdometer", {}).get("value")
+                        
+                        listing_id = None
+                        url_path = url_item.split('?')[0].rstrip('/')
+                        if "listing_" in url_path: 
+                            listing_id = url_path.split("listing_")[-1]
+                        else:
+                            last_part = url_path.split("/")[-1]
+                            if last_part.isdigit():
+                                listing_id = last_part
+                        
+                        if listing_id:
+                            items_on_attempt.append({
+                                "url": url_item,
+                                "id": int(listing_id),
+                                "price": price,
+                                "condition": condition,
+                                "mileage": mileage
+                            })
+                except: continue
+            
+            if items_on_attempt:
+                for item in items_on_attempt:
+                    yield item
+                    total_yielded += 1
+                    found_on_page += 1
+                break # Success, move to next page
+            else:
+                if attempt < max_page_retries - 1:
+                    wait_time = (attempt + 1) * 30 
+                    logger.warning(f"Page {page} returned 0 listings. Attempt {attempt+1}/{max_page_retries}. Retrying in {wait_time}s...")
+                    time.sleep(wait_time)
+                else:
+                    logger.info(f"Page {page} consistently returned 0 listings after {max_page_retries} attempts.")
 
         if found_on_page == 0:
             logger.info("No more listings found on page.")
             break
         page += 1
-        time.sleep(random.uniform(1, 3))
+        time.sleep(random.uniform(2, 5))
 
 def process_item(item, stop_event):
     """Worker function to process a single listing."""
@@ -322,6 +376,7 @@ def process_item(item, stop_event):
     # Dedup Check
     if supabase and listing_id and price:
         try:
+            logger.debug(f"Checking dedup for {listing_id}...")
             res = supabase.table("car_prices").select("price").eq("listing_id", listing_id).order("scraped_at", desc=True).limit(1).execute()
             if res.data:
                 last_price = res.data[0]['price']
@@ -333,12 +388,15 @@ def process_item(item, stop_event):
 
     if stop_event.is_set(): return "cancelled"
 
+    logger.debug(f"Fetching full details for {listing_id}...")
     html = fetch_listing(item['url'])
     if html:
+        logger.debug(f"Parsing details for {listing_id}...")
         data = parse_listing(html, item['url'])
         if data:
             data['condition'] = item['condition']
             data['mileage'] = item['mileage']
+            logger.debug(f"Saving {listing_id} to DB...")
             save_to_db(data)
             return "success"
     return "fail"
@@ -401,6 +459,13 @@ def main():
         stop_event.set()
     
     logger.info(f"Work Complete. Success: {success_count}, Fail: {fail_count}")
+    return (success_count, consecutive_skips)
 
 if __name__ == "__main__":
-    main()
+    import sys
+    success_count, skips = main()
+    # Exit with error if we found absolutely nothing (unless pilot mode)
+    if not PILOT_MODE and success_count == 0 and skips == 0:
+        logger.error("Scraper finished with 0 successes and 0 skips. This likely indicates a connection or parsing failure.")
+        sys.exit(1)
+    sys.exit(0)
