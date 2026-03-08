@@ -20,7 +20,7 @@ try:
         url, 
         proxies=proxies, 
         timeout=60, 
-        impersonate='chrome110'
+        impersonate='safari15_5'
     )
     duration = time.time() - start_time
     print(f"Status Code: {r.status_code}")

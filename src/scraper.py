@@ -55,7 +55,9 @@ else:
     logger.warning("Supabase credentials not found. DB operations will be skipped.")
 
 # --- Proxy & Resilience Configuration ---
-MOBILE_PROXY = os.getenv("MOBILE_PROXY", "socks5h://REDACTED_PRIVATE_VALUE:1080")
+MOBILE_PROXY = os.getenv("MOBILE_PROXY", "REDACTED_PRIVATE_VALUE")
+# Exit Codes
+EXIT_PROXY_FAILURE = 5
 # Verified working fingerprints as of 2026-02-13
 IMPERSONATE_POOL = ["chrome120", "chrome124", "safari15_5"]
 
@@ -114,6 +116,29 @@ def parse_date(html_text: str):
         except ValueError:
             pass
     return None
+
+def check_proxy_health():
+    """Verifies the SOCKS5 tunnel and phone gateway are active."""
+    if not MOBILE_PROXY:
+        return True
+    
+    logger.info(f"Pre-flight Check: Verifying proxy {MOBILE_PROXY}...")
+    proxies = {"http": MOBILE_PROXY, "https": MOBILE_PROXY}
+    
+    # We use Google and Cloudflare DNS to test connectivity
+    test_urls = ["https://www.google.com", "https://1.1.1.1"]
+    for url in test_urls:
+        try:
+            # We use a short timeout and a neutral browser fingerprint
+            response = requests.get(url, proxies=proxies, timeout=15, impersonate="safari15_5")
+            if response.status_code == 200:
+                logger.info(f"Pre-flight Check: Proxy is HEALTHY via {url}")
+                return True
+        except Exception as e:
+            logger.warning(f"Pre-flight Check failed via {url}: {e}")
+            
+    logger.error("CRITICAL: Mobile Proxy / Phone Gateway appears to be OFFLINE.")
+    return False
 
 def parse_listing(html: str, url: str):
     """Parses the detailed car page."""
@@ -402,6 +427,13 @@ def process_item(item, stop_event):
     return "fail"
 
 def main():
+    if not check_proxy_health():
+        if not PILOT_MODE:
+             logger.error("Aborting scrape: Phone gateway is unreachable. Please wake up Tailscale on Android.")
+             sys.exit(EXIT_PROXY_FAILURE)
+        else:
+             logger.warning("Proxy check failed, but continuing because PILOT_MODE=True")
+
     logger.info(f"Starting Scraper. Pilot Mode: {PILOT_MODE}, Mode: {SCRAPER_MODE}")
     
     max_workers = 3
