@@ -6,3 +6,9 @@ scraper_state.json
 debug_*.html
 tail_log.txt
 .DS_Store
+
+# Local credentials: keep only placeholder templates in Git
+.env
+.env.*
+!.env.example
+!.env.sample
