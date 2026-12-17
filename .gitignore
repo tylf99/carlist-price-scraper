@@ -12,3 +12,6 @@ tail_log.txt
 .env.*
 !.env.example
 !.env.sample
+/tail_log.txt
+/scraper_state.json
+/docs/session_log.md

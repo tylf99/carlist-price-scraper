@@ -13,7 +13,7 @@ load_dotenv()
 HEARTBEAT_FILE = Path.home() / ".carscraper_last_success"
 RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 ALERT_EMAIL_TO = os.getenv("ALERT_EMAIL_TO")
-ALERT_EMAIL_FROM = os.getenv("ALERT_EMAIL_FROM", "REDACTED_PRIVATE_VALUE")
+ALERT_EMAIL_FROM = os.getenv("ALERT_EMAIL_FROM")
 
 def check_heartbeat():
     today = datetime.now().strftime("%Y-%m-%d")
@@ -62,8 +62,8 @@ def get_latest_log_errors():
         return f"Failed to read logs: {e}"
 
 def send_alert():
-    if not RESEND_API_KEY:
-        print("Error: RESEND_API_KEY not found in environment.")
+    if not all((RESEND_API_KEY, ALERT_EMAIL_FROM, ALERT_EMAIL_TO)):
+        print("Error: Configure RESEND_API_KEY, ALERT_EMAIL_FROM and ALERT_EMAIL_TO in the environment.")
         return
 
     today = datetime.now().strftime("%Y-%m-%d")

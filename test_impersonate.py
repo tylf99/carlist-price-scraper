@@ -1,3 +1,4 @@
+import os
 from curl_cffi import requests
 import logging
 
@@ -7,7 +8,7 @@ logger = logging.getLogger(__name__)
 def test_fetch(version):
     url = "https://www.carlist.my/used-cars-for-sale/malaysia?page_number=1"
     ip_url = "https://api.ipify.org?format=json"
-    proxy = "socks5h://REDACTED_PRIVATE_VALUE:1080"
+    proxy = os.environ["MOBILE_PROXY"]
     proxies = {"http": proxy, "https": proxy}
     try:
         logger.info(f"Checking IP via proxy {proxy}...")

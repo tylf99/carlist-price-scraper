@@ -55,7 +55,7 @@ else:
     logger.warning("Supabase credentials not found. DB operations will be skipped.")
 
 # --- Proxy & Resilience Configuration ---
-MOBILE_PROXY = os.getenv("MOBILE_PROXY", "REDACTED_PRIVATE_VALUE")
+MOBILE_PROXY = os.getenv("MOBILE_PROXY")
 # Exit Codes
 EXIT_PROXY_FAILURE = 5
 # Verified working fingerprints as of 2026-02-13
@@ -122,7 +122,7 @@ def check_proxy_health():
     if not MOBILE_PROXY:
         return True
     
-    logger.info(f"Pre-flight Check: Verifying proxy {MOBILE_PROXY}...")
+    logger.info(f"Pre-flight Check: Verifying configured proxy...")
     proxies = {"http": MOBILE_PROXY, "https": MOBILE_PROXY}
     
     # We use Google and Cloudflare DNS to test connectivity
@@ -135,7 +135,7 @@ def check_proxy_health():
                 logger.info(f"Pre-flight Check: Proxy is HEALTHY via {url}")
                 return True
         except Exception as e:
-            logger.warning(f"Pre-flight Check failed via {url}: {e}")
+            logger.warning(f"Pre-flight Check failed via {url}: {type(e).__name__}")
             
     logger.error("CRITICAL: Mobile Proxy / Phone Gateway appears to be OFFLINE.")
     return False

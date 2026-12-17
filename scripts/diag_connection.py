@@ -7,7 +7,7 @@ load_dotenv()
 
 url = 'https://www.carlist.my/used-cars-for-sale/malaysia?page_number=1'
 # Default to public IP bridge if not in .env
-proxy = os.getenv("MOBILE_PROXY", "REDACTED_PRIVATE_VALUE")
+proxy = os.getenv("MOBILE_PROXY")
 proxies = {'http': proxy, 'https': proxy}
 
 print(f"Testing connection to {url}")
